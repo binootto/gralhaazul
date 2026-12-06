@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Guardiã das Araucárias — WebGPU / Three.js</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      overflow: hidden;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      background-color: #87ceeb;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #ffffff;
+      overscroll-behavior: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+    }
+
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* HUD Minimalista Responsiva */
+    .hud-pill {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top, 14px));
+      background: rgba(18, 28, 24, 0.74);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: clamp(8px, 1.8vw, 12px) clamp(14px, 2.5vw, 20px);
+      border-radius: 999px;
+      font-size: clamp(13px, 2.2vw, 16px);
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 10;
+      transition: transform 0.2s ease, background 0.3s ease;
+    }
+
+    #hud-score {
+      left: max(14px, env(safe-area-inset-left, 14px));
+    }
+
+    #hud-beak {
+      right: max(14px, env(safe-area-inset-right, 14px));
+    }
+
+    #hud-beak.has-pinhao {
+      border-color: rgba(218, 138, 72, 0.7);
+      background: rgba(54, 32, 18, 0.84);
+    }
+
+    #hud-beak.has-water {
+      border-color: rgba(79, 195, 247, 0.7);
+      background: rgba(16, 46, 66, 0.84);
+    }
+
+    /* Dica Contextual */
+    #action-prompt {
+      position: fixed;
+      bottom: max(32px, env(safe-area-inset-bottom, 32px));
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: rgba(15, 23, 20, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(144, 238, 144, 0.45);
+      padding: 10px 18px;
+      border-radius: 14px;
+      font-size: clamp(13px, 2.2vw, 15px);
+      font-weight: 500;
+      color: #f0fdf4;
+      text-align: center;
+      max-width: calc(100vw - 32px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 12;
+    }
+
+    #action-prompt.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .key-badge {
+      display: inline-block;
+      background: #2e7d32;
+      color: #fff;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin: 0 4px;
+      font-size: 12px;
+      border-bottom: 2px solid #1b5e20;
+    }
+
+    /* Controles Virtuais Mobile */
+    #mobile-controls {
+      display: none;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    @media (hover: none) and (pointer: coarse), (max-width: 900px) {
+      body.game-active #mobile-controls {
+        display: block;
+      }
+
+      /* Sobe a dica contextual no mobile para não sobrepor os controles inferiores */
+      body.game-active #action-prompt {
+        bottom: auto;
+        top: calc(max(14px, env(safe-area-inset-top, 14px)) + 52px);
+      }
+    }
+
+    .mobile-dpad {
+      position: fixed;
+      left: max(16px, env(safe-area-inset-left, 16px));
+      bottom: max(18px, env(safe-area-inset-bottom, 18px));
+      display: grid;
+      grid-template-columns: repeat(3, clamp(46px, 12vw, 56px));
+      grid-template-rows: repeat(3, clamp(46px, 12vw, 56px));
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .mobile-actions {
+      position: fixed;
+      right: max(16px, env(safe-area-inset-right, 16px));
+      bottom: max(18px, env(safe-area-inset-bottom, 18px));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      background: rgba(18, 28, 24, 0.76);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 14px;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+
+    .touch-btn.active {
+      background: rgba(46, 125, 50, 0.92);
+      border-color: #86efac;
+      transform: scale(0.95);
+    }
+
+    .touch-action-btn {
+      padding: 12px 16px;
+      min-width: clamp(104px, 26vw, 124px);
+      border-radius: 999px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
+
+    .touch-action-btn.primary-act {
+      background: rgba(30, 86, 160, 0.88);
+      border-color: #93c5fd;
+    }
+
+    /* Terminal Estilo Linux (Tecla ') */
+    #linux-terminal {
+      position: fixed;
+      left: max(14px, env(safe-area-inset-left, 14px));
+      bottom: max(14px, env(safe-area-inset-bottom, 14px));
+      width: min(620px, calc(100vw - 28px));
+      height: min(290px, 50dvh);
+      background: rgba(11, 15, 18, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(74, 222, 128, 0.38);
+      border-radius: 14px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 30;
+      font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    #linux-terminal.open {
+      display: flex;
+    }
+
+    .term-header {
+      background: rgba(24, 32, 38, 0.95);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .term-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .term-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .term-dot.red { background: #ef4444; }
+    .term-dot.yellow { background: #eab308; }
+    .term-dot.green { background: #22c55e; }
+
+    #term-output {
+      flex: 1;
+      padding: 12px 14px;
+      overflow-y: auto;
+      font-size: 13px;
+      line-height: 1.48;
+      color: #e2e8f0;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .term-line {
+      margin-bottom: 6px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .term-cmd { color: #86efac; }
+    .term-info { color: #93c5fd; }
+    .term-success { color: #4ade80; }
+    .term-warn { color: #fde047; }
+    .term-error { color: #f87171; }
+
+    .term-input-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: rgba(6, 9, 11, 0.85);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .term-prompt {
+      color: #4ade80;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    #term-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 13px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    /* Tela Inicial e Vitória Responsiva */
+    #overlay-screen {
+      position: fixed;
+      inset: 0;
+      padding: max(16px, env(safe-area-inset-top, 16px)) 16px max(16px, env(safe-area-inset-bottom, 16px));
+      background: radial-gradient(circle at center, rgba(16, 32, 24, 0.65), rgba(10, 18, 14, 0.88));
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      transition: opacity 0.4s ease;
+    }
+
+    #overlay-screen.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panel {
+      background: rgba(22, 34, 28, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 24px;
+      padding: clamp(22px, 4vw, 34px) clamp(20px, 4.5vw, 38px);
+      max-width: 620px;
+      width: 100%;
+      max-height: 88dvh;
+      display: flex;
+      flex-direction: column;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .panel h1 {
+      font-size: clamp(22px, 4.5vw, 28px);
+      margin-bottom: 8px;
+      color: #a7f3d0;
+    }
+
+    .panel p.subtitle {
+      font-size: clamp(13px, 2.3vw, 14.5px);
+      color: #cbd5e1;
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+
+    .lore-box {
+      text-align: left;
+      background: rgba(15, 28, 22, 0.78);
+      border-left: 3px solid #6ee7b7;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 20px;
+      font-size: clamp(12.5px, 2.2vw, 13.5px);
+      line-height: 1.58;
+      color: #e2e8f0;
+      max-height: 46dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .lore-box p + p {
+      margin-top: 11px;
+    }
+
+    .lore-links {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .lore-links ul {
+      margin-top: 6px;
+      padding-left: 18px;
+    }
+
+    .lore-links li {
+      margin-bottom: 6px;
+    }
+
+    .lore-links a {
+      color: #6ee7b7;
+      text-decoration: underline;
+      word-break: break-word;
+    }
+
+    .lore-links a:hover {
+      color: #a7f3d0;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      text-align: left;
+      background: rgba(0, 0, 0, 0.25);
+      padding: 14px;
+      border-radius: 14px;
+      margin-bottom: 20px;
+      font-size: clamp(12px, 2.1vw, 13px);
+      overflow-y: auto;
+    }
+
+    @media (max-width: 460px) {
+      .controls-grid {
+        grid-template-columns: 1fr;
+      }
+      .controls-grid .span-full {
+        grid-column: span 1 !important;
+      }
+    }
+
+    .control-item strong {
+      color: #6ee7b7;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .btn-primary {
+      align-self: center;
+      background: linear-gradient(135deg, #2e7d32, #1b5e20);
+      color: white;
+      border: none;
+      padding: 13px 34px;
+      font-size: 16px;
+      font-weight: 700;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(46, 125, 50, 0.45);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.1);
+    }
+
+    #renderer-badge {
+      margin-top: 12px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    /* Ajuste para telas baixas em modo paisagem no celular */
+    @media (max-height: 460px) and (orientation: landscape) {
+      .panel {
+        padding: 16px 22px;
+        max-height: 94dvh;
+      }
+      .panel h1 {
+        font-size: 20px;
+        margin-bottom: 4px;
+      }
+      .panel p.subtitle {
+        margin-bottom: 10px;
+      }
+      .controls-grid {
+        padding: 10px;
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+      .lore-box {
+        max-height: 42dvh;
+        margin-bottom: 12px;
+      }
+      .mobile-dpad {
+        grid-template-columns: repeat(3, 44px);
+        grid-template-rows: repeat(3, 44px);
+      }
+      .touch-action-btn {
+        padding: 9px 14px;
+      }
+    }
+  </style>
+
+  <!-- Import Map oficial do Three.js moderno com suporte WebGPU -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.webgpu.js",
+        "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.webgpu.js",
+        "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.tsl.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- HUD Superior -->
+  <div id="hud-score" class="hud-pill">
+    <span>🌲</span>
+    <span id="score-text">Araucárias: 0 / 5</span>
+  </div>
+
+  <div id="hud-beak" class="hud-pill">
+    <span id="beak-text">Bico: Vazio</span>
+  </div>
+
+  <!-- Dica Contextual -->
+  <div id="action-prompt"></div>
+
+  <!-- Controles Virtuais para Celular / Tablet -->
+  <div id="mobile-controls" aria-label="Controles para celular">
+    <div class="mobile-dpad">
+      <div></div>
+      <button type="button" class="touch-btn" data-key="KeyW" aria-label="Frente">▲</button>
+      <div></div>
+      <button type="button" class="touch-btn" data-key="KeyA" aria-label="Esquerda">◀</button>
+      <div></div>
+      <button type="button" class="touch-btn" data-key="KeyD" aria-label="Direita">▶</button>
+      <div></div>
+      <button type="button" class="touch-btn" data-key="KeyS" aria-label="Trás">▼</button>
+      <div></div>
+    </div>
+
+    <div class="mobile-actions">
+      <button type="button" class="touch-btn touch-action-btn primary-act" id="btn-mobile-interact">
+        ✦ Agir
+      </button>
+      <button type="button" class="touch-btn touch-action-btn" id="btn-mobile-flap">
+        🕊 Voar
+      </button>
+      <button type="button" class="touch-btn touch-action-btn" data-key="ShiftLeft">
+        ⚡ Rápido
+      </button>
+    </div>
+  </div>
+
+  <!-- Terminal Estilo Linux -->
+  <div id="linux-terminal" role="dialog" aria-label="Terminal do Jogo">
+    <div class="term-header">
+      <div class="term-dots">
+        <span class="term-dot red"></span>
+        <span class="term-dot yellow"></span>
+        <span class="term-dot green"></span>
+      </div>
+      <span>gralha@araucaria-os: ~ (tecla ' para fechar)</span>
+    </div>
+    <div id="term-output"></div>
+    <div class="term-input-row">
+      <span class="term-prompt">gralha@araucaria:~$</span>
+      <input
+        id="term-input"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Digite help ou reflorestar /all..."
+      />
+    </div>
+  </div>
+
+  <!-- Tela Inicial / Vitória -->
+  <div id="overlay-screen">
+    <div class="panel">
+      <h1 id="panel-title">Guardiã das Araucárias</h1>
+      <p id="panel-desc" class="subtitle">
+        Assuma o voo da <strong>Gralha-Azul</strong> e restaure a floresta: colete pinhões, plante em solo fértil e regue com água do lago.
+      </p>
+
+      <div id="lore-box" class="lore-box" style="display: none;"></div>
+
+      <div class="controls-grid" id="controls-box">
+        <div class="control-item">
+          <strong>W A S D / Setas / D-Pad</strong>
+          Voar / Caminhar
+        </div>
+        <div class="control-item">
+          <strong>Espaço / Botão Voar</strong>
+          Bater asas / Subir
+        </div>
+        <div class="control-item">
+          <strong>Shift / Botão Rápido</strong>
+          Mergulho rápido / Correr
+        </div>
+        <div class="control-item">
+          <strong>E / Clique / Agir</strong>
+          Interagir (Pegar / Regar)
+        </div>
+        <div class="control-item span-full" style="grid-column: span 2;">
+          <strong>Mouse / Arrastar na Tela</strong>
+          Girar câmera orbital ao redor da ave
+        </div>
+      </div>
+
+      <button id="start-btn" class="btn-primary">Jogar</button>
+      <div id="renderer-badge">Inicializando motor gráfico...</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three/webgpu';
+
+    // =========================================================================
+    // 1. CONFIGURAÇÕES E CONSTANTES DO JOGO
+    // =========================================================================
+    const CONFIG = {
+      GOAL_TREES: 5,
+      WORLD_RADIUS: 110,
+      LAKE_RADIUS: 17,
+      WATER_LEVEL: -0.45,
+      GRAVITY: 14.0,
+      GLIDE_GRAVITY: 3.2,
+      FLAP_IMPULSE: 8.8,
+      MAX_ALTITUDE: 38.0,
+      WALK_SPEED: 7.5,
+      FLY_SPEED: 16.5,
+      DIVE_SPEED: 26.0,
+      INTERACT_DIST: 4.5,
+      WATER_INTERACT_RADIUS: 19.5
+    };
+
+    const BEAK_STATE = {
+      EMPTY: 'EMPTY',
+      PINHAO: 'PINHAO',
+      WATER: 'WATER'
+    };
+
+    const PLOT_STATE = {
+      EMPTY: 'EMPTY',
+      PLANTED: 'PLANTED',
+      GROWING: 'GROWING',
+      MATURE: 'MATURE'
+    };
+
+    // =========================================================================
+    // 2. FUNÇÃO DETERMINÍSTICA DE ALTURA DO TERRENO
+    // =========================================================================
+    function getTerrainHeight(x, z) {
+      const distFromCenter = Math.hypot(x, z);
+      let h =
+        Math.sin(x * 0.045) * Math.cos(z * 0.045) * 2.6 +
+        Math.sin(x * 0.11 + z * 0.08) * 0.75 +
+        Math.cos(x * 0.02 - z * 0.03) * 1.8;
+
+      const lakeFactor = THREE.MathUtils.smoothstep(distFromCenter, 8, CONFIG.LAKE_RADIUS + 4);
+      const lakeDepth = -2.4 * (1 - lakeFactor);
+
+      const borderFactor = THREE.MathUtils.smoothstep(distFromCenter, 75, CONFIG.WORLD_RADIUS);
+      const borderHills = borderFactor * 14.0;
+
+      return h * lakeFactor + lakeDepth + borderHills;
+    }
+
+    // =========================================================================
+    // 3. INICIALIZAÇÃO DO RENDERIZADOR (WebGPU com Fallback WebGL2)
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const renderer = new THREE.WebGPURenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    await renderer.init();
+
+    const backendBadge = document.getElementById('renderer-badge');
+    const isWebGPU = renderer.backend?.isWebGPUBackend;
+    backendBadge.textContent = isWebGPU
+      ? '⚡ Renderizando via WebGPU Nativo'
+      : '🌐 Renderizando via WebGL2 (Fallback Automático)';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9bd4f5);
+    scene.fog = new THREE.FogExp2(0xa8daf5, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(
+      55,
+      window.innerWidth / window.innerHeight,
+      0.2,
+      280
+    );
+
+    function updateCameraProjection() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const aspect = w / h;
+      camera.aspect = aspect;
+      // Amplia sutilmente o FOV em telas retrato (mobile vertical) para manter boa visão lateral
+      camera.fov = aspect < 1 ? 66 : 55;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(w, h);
+    }
+
+    updateCameraProjection();
+
+    // =========================================================================
+    // 4. ILUMINAÇÃO
+    // =========================================================================
+    const hemiLight = new THREE.HemisphereLight(0xdff4ff, 0x3b6e35, 0.95);
+    hemiLight.position.set(0, 50, 0);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff5db, 2.1);
+    sunLight.position.set(45, 75, 35);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 180;
+    const shadowBounds = 68;
+    sunLight.shadow.camera.left = -shadowBounds;
+    sunLight.shadow.camera.right = shadowBounds;
+    sunLight.shadow.camera.top = shadowBounds;
+    sunLight.shadow.camera.bottom = -shadowBounds;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // =========================================================================
+    // 5. MATERIAIS ESTILIZADOS (LOW-POLY FLAT SHADING)
+    // =========================================================================
+    const materials = {
+      cobalt: new THREE.MeshStandardMaterial({ color: 0x1e56a0, flatShading: true, roughness: 0.6 }),
+      blackFeather: new THREE.MeshStandardMaterial({ color: 0x181818, flatShading: true, roughness: 0.75 }),
+      beak: new THREE.MeshStandardMaterial({ color: 0x222222, flatShading: true, roughness: 0.4 }),
+      pinhaoBody: new THREE.MeshStandardMaterial({ color: 0x8b3a2b, flatShading: true, roughness: 0.5 }),
+      pinhaoTip: new THREE.MeshStandardMaterial({ color: 0xd9a773, flatShading: true, roughness: 0.6 }),
+      waterDrop: new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.4,
+        roughness: 0.1,
+        flatShading: true
+      }),
+      fertileSoil: new THREE.MeshStandardMaterial({ color: 0x3d2817, flatShading: true, roughness: 0.95 }),
+      soilRing: new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide
+      }),
+      trunk: new THREE.MeshStandardMaterial({ color: 0x5c4738, flatShading: true, roughness: 0.9 }),
+      foliage: new THREE.MeshStandardMaterial({ color: 0x2d5a27, flatShading: true, roughness: 0.8 }),
+      foliageLight: new THREE.MeshStandardMaterial({ color: 0x3f7a36, flatShading: true, roughness: 0.8 }),
+      rock: new THREE.MeshStandardMaterial({ color: 0x6b7280, flatShading: true, roughness: 0.9 })
+    };
+
+    // =========================================================================
+    // 6. CONSTRUÇÃO DO AMBIENTE (Terreno, Lago, Floresta Distante)
+    // =========================================================================
+    function buildTerrain() {
+      const size = CONFIG.WORLD_RADIUS * 2.2;
+      const segments = 128;
+      const geo = new THREE.PlaneGeometry(size, size, segments, segments);
+      geo.rotateX(-Math.PI / 2);
+
+      const pos = geo.attributes.position;
+      const colors = [];
+      const colorGrassA = new THREE.Color(0x4a8c3f);
+      const colorGrassB = new THREE.Color(0x3a7332);
+      const colorSand = new THREE.Color(0xc2b280);
+      const tempColor = new THREE.Color();
+
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const z = pos.getZ(i);
+        const y = getTerrainHeight(x, z);
+        pos.setY(i, y);
+
+        if (y < CONFIG.WATER_LEVEL + 0.35) {
+          tempColor.copy(colorSand);
+        } else {
+          const blend = (Math.sin(x * 0.08) * Math.cos(z * 0.08) + 1) * 0.5;
+          tempColor.copy(colorGrassA).lerp(colorGrassB, blend);
+        }
+        colors.push(tempColor.r, tempColor.g, tempColor.b);
+      }
+
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        flatShading: true,
+        roughness: 0.9
+      });
+
+      const terrainMesh = new THREE.Mesh(geo, mat);
+      terrainMesh.receiveShadow = true;
+      scene.add(terrainMesh);
+
+      const lakeGeo = new THREE.CircleGeometry(CONFIG.LAKE_RADIUS + 1.5, 36);
+      lakeGeo.rotateX(-Math.PI / 2);
+      const lakeMat = new THREE.MeshStandardMaterial({
+        color: 0x1ca3ec,
+        emissive: 0x0b4f75,
+        emissiveIntensity: 0.25,
+        roughness: 0.12,
+        metalness: 0.15,
+        transparent: true,
+        opacity: 0.86
+      });
+      const lakeMesh = new THREE.Mesh(lakeGeo, lakeMat);
+      lakeMesh.position.y = CONFIG.WATER_LEVEL;
+      lakeMesh.receiveShadow = true;
+      scene.add(lakeMesh);
+    }
+
+    function createAraucariaMesh(scale = 1) {
+      const group = new THREE.Group();
+
+      const trunkHeight = 11;
+      const trunkGeo = new THREE.CylinderGeometry(0.28, 0.52, trunkHeight, 7);
+      const trunk = new THREE.Mesh(trunkGeo, materials.trunk);
+      trunk.position.y = trunkHeight / 2;
+      trunk.castShadow = true;
+      trunk.receiveShadow = true;
+      group.add(trunk);
+
+      const branchTiers = [
+        { y: 8.6, count: 5, radius: 3.1, height: 1.6, crownSize: 1.3 },
+        { y: 10.1, count: 6, radius: 4.2, height: 1.4, crownSize: 1.55 },
+        { y: 11.2, count: 4, radius: 2.2, height: 0.9, crownSize: 1.4 }
+      ];
+
+      branchTiers.forEach((tier, tIdx) => {
+        for (let i = 0; i < tier.count; i++) {
+          const angle = (i / tier.count) * Math.PI * 2 + tIdx * 0.5;
+          const endX = Math.cos(angle) * tier.radius;
+          const endZ = Math.sin(angle) * tier.radius;
+          const endY = tier.y + tier.height;
+
+          const curve = new THREE.QuadraticBezierCurve3(
+            new THREE.Vector3(0, tier.y, 0),
+            new THREE.Vector3(endX * 0.65, tier.y - 0.15, endZ * 0.65),
+            new THREE.Vector3(endX, endY, endZ)
+          );
+          const branchGeo = new THREE.TubeGeometry(curve, 5, 0.11, 5, false);
+          const branchMesh = new THREE.Mesh(branchGeo, materials.trunk);
+          branchMesh.castShadow = true;
+          group.add(branchMesh);
+
+          const crownGeo = new THREE.DodecahedronGeometry(tier.crownSize, 0);
+          crownGeo.scale(1.25, 0.42, 1.25);
+          const crownMat = (i + tIdx) % 2 === 0 ? materials.foliage : materials.foliageLight;
+          const crown = new THREE.Mesh(crownGeo, crownMat);
+          crown.position.set(endX, endY + 0.15, endZ);
+          crown.castShadow = true;
+          crown.receiveShadow = true;
+          group.add(crown);
+        }
+      });
+
+      const topCrownGeo = new THREE.DodecahedronGeometry(1.7, 0);
+      topCrownGeo.scale(1.3, 0.45, 1.3);
+      const topCrown = new THREE.Mesh(topCrownGeo, materials.foliage);
+      topCrown.position.y = 12.2;
+      topCrown.castShadow = true;
+      group.add(topCrown);
+
+      group.scale.setScalar(scale);
+      return group;
+    }
+
+    function buildSceneryDetails() {
+      for (let i = 0; i < 26; i++) {
+        const angle = (i / 26) * Math.PI * 2 + (Math.random() - 0.5) * 0.15;
+        const dist = 56 + Math.random() * 34;
+        const x = Math.cos(angle) * dist;
+        const z = Math.sin(angle) * dist;
+        const y = getTerrainHeight(x, z);
+        const tree = createAraucariaMesh(0.95 + Math.random() * 0.45);
+        tree.position.set(x, y - 0.2, z);
+        tree.rotation.y = Math.random() * Math.PI * 2;
+        scene.add(tree);
+      }
+
+      const rockCount = 45;
+      const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+      const rockInstanced = new THREE.InstancedMesh(rockGeo, materials.rock, rockCount);
+      rockInstanced.castShadow = true;
+      rockInstanced.receiveShadow = true;
+
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < rockCount; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = CONFIG.LAKE_RADIUS + 1.5 + Math.random() * 68;
+        const x = Math.cos(angle) * dist;
+        const z = Math.sin(angle) * dist;
+        const y = getTerrainHeight(x, z);
+
+        dummy.position.set(x, y + 0.1, z);
+        dummy.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        dummy.scale.set(
+          0.4 + Math.random() * 1.1,
+          0.3 + Math.random() * 0.7,
+          0.4 + Math.random() * 1.1
+        );
+        dummy.updateMatrix();
+        rockInstanced.setMatrixAt(i, dummy.matrix);
+      }
+      scene.add(rockInstanced);
+
+      const grassCount = 350;
+      const grassGeo = new THREE.ConeGeometry(0.22, 0.65, 4);
+      grassGeo.translate(0, 0.3, 0);
+      const grassInstanced = new THREE.InstancedMesh(grassGeo, materials.foliageLight, grassCount);
+      grassInstanced.receiveShadow = true;
+
+      for (let i = 0; i < grassCount; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = CONFIG.LAKE_RADIUS + 3 + Math.random() * 65;
+        const x = Math.cos(angle) * dist;
+        const z = Math.sin(angle) * dist;
+        const y = getTerrainHeight(x, z);
+
+        dummy.position.set(x, y - 0.05, z);
+        dummy.rotation.set(0, Math.random() * Math.PI, 0);
+        const s = 0.7 + Math.random() * 0.9;
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        grassInstanced.setMatrixAt(i, dummy.matrix);
+      }
+      scene.add(grassInstanced);
+    }
+
+    // =========================================================================
+    // 7. MODELO PROCEDURAL DA GRALHA-AZUL
+    // =========================================================================
+    function createBlueJay() {
+      const root = new THREE.Group();
+      const bodyTiltGroup = new THREE.Group();
+      root.add(bodyTiltGroup);
+
+      const torsoGeo = new THREE.DodecahedronGeometry(0.55, 1);
+      torsoGeo.scale(0.85, 0.9, 1.45);
+      const torso = new THREE.Mesh(torsoGeo, materials.cobalt);
+      torso.castShadow = true;
+      bodyTiltGroup.add(torso);
+
+      const chestGeo = new THREE.DodecahedronGeometry(0.46, 0);
+      chestGeo.scale(0.85, 0.85, 0.9);
+      const chest = new THREE.Mesh(chestGeo, materials.blackFeather);
+      chest.position.set(0, 0.06, 0.42);
+      chest.castShadow = true;
+      bodyTiltGroup.add(chest);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 0.42, 0.58);
+      bodyTiltGroup.add(headGroup);
+
+      const headGeo = new THREE.DodecahedronGeometry(0.34, 0);
+      const head = new THREE.Mesh(headGeo, materials.blackFeather);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const crestGeo = new THREE.ConeGeometry(0.14, 0.36, 4);
+      crestGeo.rotateX(-0.55);
+      const crest = new THREE.Mesh(crestGeo, materials.blackFeather);
+      crest.position.set(0, 0.3, -0.08);
+      headGroup.add(crest);
+
+      const eyeGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+      leftEye.position.set(0.24, 0.06, 0.14);
+      const rightEye = leftEye.clone();
+      rightEye.position.x = -0.24;
+      headGroup.add(leftEye, rightEye);
+
+      const beakGeo = new THREE.ConeGeometry(0.11, 0.38, 4);
+      beakGeo.rotateX(Math.PI / 2);
+      const beak = new THREE.Mesh(beakGeo, materials.beak);
+      beak.position.set(0, -0.02, 0.42);
+      headGroup.add(beak);
+
+      const heldPinhao = createPinhaoMesh();
+      heldPinhao.scale.setScalar(0.65);
+      heldPinhao.rotation.set(0, Math.PI / 2, 0.3);
+      heldPinhao.position.set(0, -0.04, 0.62);
+      heldPinhao.visible = false;
+      headGroup.add(heldPinhao);
+
+      const heldWaterGeo = new THREE.OctahedronGeometry(0.14, 0);
+      heldWaterGeo.scale(0.8, 1.3, 0.8);
+      const heldWater = new THREE.Mesh(heldWaterGeo, materials.waterDrop);
+      heldWater.position.set(0, -0.14, 0.56);
+      heldWater.visible = false;
+      headGroup.add(heldWater);
+
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 0.05, -0.7);
+      bodyTiltGroup.add(tailPivot);
+
+      const tailGeo = new THREE.BoxGeometry(0.46, 0.06, 1.15);
+      const tail = new THREE.Mesh(tailGeo, materials.cobalt);
+      tail.position.set(0, 0, -0.5);
+      tail.castShadow = true;
+      tailPivot.add(tail);
+
+      function createWing(side) {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.42, 0.16, 0.1);
+
+        const innerGeo = new THREE.BoxGeometry(0.95, 0.07, 0.62);
+        const inner = new THREE.Mesh(innerGeo, materials.cobalt);
+        inner.position.set(side * 0.45, 0, -0.08);
+        inner.castShadow = true;
+        pivot.add(inner);
+
+        const tipGeo = new THREE.ConeGeometry(0.32, 0.85, 3);
+        tipGeo.rotateZ(-side * (Math.PI / 2));
+        tipGeo.scale(1, 0.15, 1);
+        const tip = new THREE.Mesh(tipGeo, materials.cobalt);
+        tip.position.set(side * 1.25, 0, -0.14);
+        tip.castShadow = true;
+        pivot.add(tip);
+
+        return pivot;
+      }
+
+      const leftWing = createWing(1);
+      const rightWing = createWing(-1);
+      bodyTiltGroup.add(leftWing, rightWing);
+
+      return {
+        root,
+        bodyTiltGroup,
+        headGroup,
+        tailPivot,
+        leftWing,
+        rightWing,
+        heldPinhao,
+        heldWater
+      };
+    }
+
+    function createPinhaoMesh() {
+      const group = new THREE.Group();
+
+      const bodyGeo = new THREE.ConeGeometry(0.22, 0.72, 6);
+      bodyGeo.rotateX(Math.PI / 2);
+      const body = new THREE.Mesh(bodyGeo, materials.pinhaoBody);
+      body.castShadow = true;
+      group.add(body);
+
+      const tipGeo = new THREE.ConeGeometry(0.18, 0.28, 6);
+      tipGeo.rotateX(-Math.PI / 2);
+      const tip = new THREE.Mesh(tipGeo, materials.pinhaoTip);
+      tip.position.z = -0.45;
+      group.add(tip);
+
+      return group;
+    }
+
+    // =========================================================================
+    // 8. SISTEMA DE PARTÍCULAS LEVE
+    // =========================================================================
+    const particles = [];
+    const particleGeo = new THREE.DodecahedronGeometry(0.12, 0);
+
+    function spawnParticles(position, type, count = 16) {
+      const colors = {
+        dirt: [0x4a3219, 0x362210, 0x6b4724],
+        water: [0x38bdf8, 0x7dd3fc, 0x0284c7],
+        magic: [0xfacc15, 0x4ade80, 0xa3e635]
+      };
+
+      const palette = colors[type] || colors.dirt;
+
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: palette[i % palette.length]
+        });
+        const mesh = new THREE.Mesh(particleGeo, mat);
+        mesh.position.copy(position);
+
+        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+        const speed = 1.5 + Math.random() * 3.0;
+
+        particles.push({
+          mesh,
+          type,
+          angle,
+          radius: 0.4 + Math.random() * 1.4,
+          vx: Math.cos(angle) * speed,
+          vy: type === 'magic' ? 2.5 + Math.random() * 2.5 : 3.2 + Math.random() * 2.8,
+          vz: Math.sin(angle) * speed,
+          life: 0,
+          maxLife: type === 'magic' ? 1.8 : 0.85
+        });
+
+        scene.add(mesh);
+      }
+    }
+
+    function updateParticles(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life += dt;
+
+        if (p.life >= p.maxLife) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          particles.splice(i, 1);
+          continue;
+        }
+
+        const progress = p.life / p.maxLife;
+        if (p.type === 'magic') {
+          p.angle += dt * 4.5;
+          p.mesh.position.x += Math.cos(p.angle) * dt * 1.5;
+          p.mesh.position.z += Math.sin(p.angle) * dt * 1.5;
+          p.mesh.position.y += p.vy * dt;
+        } else {
+          p.vy -= 12.0 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+        }
+
+        const scale = 1 - progress;
+        p.mesh.scale.setScalar(Math.max(0.01, scale));
+      }
+    }
+
+    // =========================================================================
+    // 9. ESTADO DO JOGO, PINHÕES E CANTEIROS FÉRTEIS
+    // =========================================================================
+    buildTerrain();
+    buildSceneryDetails();
+
+    const bird = createBlueJay();
+    scene.add(bird.root);
+
+    const gameState = {
+      started: false,
+      completed: false,
+      plantedCount: 0,
+      beak: BEAK_STATE.EMPTY,
+      birdPos: new THREE.Vector3(0, getTerrainHeight(0, 24) + 0.55, 24),
+      birdVel: new THREE.Vector3(0, 0, 0),
+      birdYaw: Math.PI,
+      birdRoll: 0,
+      isGrounded: true,
+      wingPhase: 0,
+      flapCooldown: 0,
+      camYaw: Math.PI,
+      camPitch: 0.32,
+      camCurrentPos: new THREE.Vector3(0, 8, 34),
+      camLookAt: new THREE.Vector3(0, 2, 24)
+    };
+
+    bird.root.position.copy(gameState.birdPos);
+
+    const pinhoes = [];
+    const pinhaoSpawnCoords = [
+      [14, 22], [-18, 20], [26, -12], [-24, -18],
+      [8, -28], [32, 14], [-30, 8], [0, 36]
+    ];
+
+    function spawnPinhao(x, z) {
+      const y = getTerrainHeight(x, z);
+      const mesh = createPinhaoMesh();
+      mesh.position.set(x, y + 0.45, z);
+      mesh.rotation.z = 0.25;
+
+      const ringGeo = new THREE.RingGeometry(0.45, 0.62, 16);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.set(x, y + 0.06, z);
+
+      scene.add(mesh, ring);
+      pinhoes.push({
+        mesh,
+        ring,
+        baseY: y + 0.45,
+        collected: false,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    pinhaoSpawnCoords.forEach(([x, z]) => spawnPinhao(x, z));
+
+    const plots = [];
+    const plotCoords = [
+      [-12, 27],
+      [22, 19],
+      [25, -22],
+      [-23, -24],
+      [-2, -31]
+    ];
+
+    function createFertilePlot(x, z) {
+      const y = getTerrainHeight(x, z);
+      const group = new THREE.Group();
+      group.position.set(x, y + 0.04, z);
+
+      const moundGeo = new THREE.CylinderGeometry(2.1, 2.5, 0.22, 14);
+      const mound = new THREE.Mesh(moundGeo, materials.fertileSoil);
+      mound.receiveShadow = true;
+      group.add(mound);
+
+      const ringGeo = new THREE.RingGeometry(2.35, 2.65, 24);
+      ringGeo.rotateX(-Math.PI / 2);
+      const indicatorRing = new THREE.Mesh(ringGeo, materials.soilRing.clone());
+      indicatorRing.position.y = 0.12;
+      indicatorRing.visible = false;
+      group.add(indicatorRing);
+
+      const seedMoundGeo = new THREE.SphereGeometry(0.45, 8, 6);
+      seedMoundGeo.scale(1.4, 0.5, 1.4);
+      const seedMound = new THREE.Mesh(seedMoundGeo, materials.fertileSoil);
+      seedMound.position.y = 0.14;
+      seedMound.visible = false;
+      group.add(seedMound);
+
+      const treeMesh = createAraucariaMesh(1);
+      treeMesh.scale.setScalar(0.001);
+      treeMesh.visible = false;
+      group.add(treeMesh);
+
+      scene.add(group);
+
+      plots.push({
+        x,
+        z,
+        y,
+        group,
+        indicatorRing,
+        seedMound,
+        treeMesh,
+        state: PLOT_STATE.EMPTY,
+        growthProgress: 0
+      });
+    }
+
+    plotCoords.forEach(([x, z]) => createFertilePlot(x, z));
+
+    function revitalizeAround(x, z) {
+      const flowerColors = [0xf43f5e, 0xfbbf24, 0xa855f7, 0xffffff];
+      for (let i = 0; i < 18; i++) {
+        const angle = (i / 18) * Math.PI * 2 + Math.random() * 0.3;
+        const dist = 2.4 + Math.random() * 4.5;
+        const fx = x + Math.cos(angle) * dist;
+        const fz = z + Math.sin(angle) * dist;
+        const fy = getTerrainHeight(fx, fz);
+
+        const stemGeo = new THREE.CylinderGeometry(0.04, 0.05, 0.45, 4);
+        const stem = new THREE.Mesh(stemGeo, materials.foliageLight);
+        stem.position.set(fx, fy + 0.2, fz);
+
+        const petalGeo = new THREE.DodecahedronGeometry(0.16, 0);
+        const petalMat = new THREE.MeshStandardMaterial({
+          color: flowerColors[i % flowerColors.length],
+          flatShading: true
+        });
+        const flower = new THREE.Mesh(petalGeo, petalMat);
+        flower.position.set(fx, fy + 0.45, fz);
+
+        scene.add(stem, flower);
+      }
+    }
+
+    // =========================================================================
+    // 10. CONTROLES DE ENTRADA (TECLADO, MOUSE, MOBILE TOUCH) E TERMINAL (')
+    // =========================================================================
+    const keys = {};
+    let isPointerLocked = false;
+    let isMouseDragging = false;
+    let isTouchDragging = false;
+    let activeTouchId = null;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+
+    function isApostropheKey(e) {
+      return e.key === "'" || e.code === 'Quote' || e.code === 'Backquote';
+    }
+
+    const terminalEl = document.getElementById('linux-terminal');
+    const termOutputEl = document.getElementById('term-output');
+    const termInputEl = document.getElementById('term-input');
+    let isTerminalOpen = false;
+
+    function appendTermLine(text, className = '') {
+      const line = document.createElement('div');
+      line.className = `term-line ${className}`.trim();
+      line.textContent = text;
+      termOutputEl.appendChild(line);
+      termOutputEl.scrollTop = termOutputEl.scrollHeight;
+    }
+
+    function printHelp() {
+      appendTermLine('Comandos disponíveis:', 'term-info');
+      appendTermLine('  help             Exibe esta lista de comandos', '');
+      appendTermLine('  reflorestar /all Cresce todas as Araucárias e conclui o reflorestamento', 'term-success');
+      appendTermLine('  status           Mostra o estado atual do bico, árvores e posição', '');
+      appendTermLine('  clear            Limpa a tela do terminal', '');
+    }
+
+    function setTerminalOpen(open) {
+      isTerminalOpen = open;
+      if (open) {
+        Object.keys(keys).forEach((k) => {
+          keys[k] = false;
+        });
+        isMouseDragging = false;
+        isTouchDragging = false;
+        activeTouchId = null;
+        terminalEl.classList.add('open');
+        if (document.pointerLockElement) {
+          document.exitPointerLock();
+        }
+        if (termOutputEl.childElementCount === 0) {
+          appendTermLine('AraucariaOS 26.04 LTS — Console de debug ecológico', 'term-info');
+          appendTermLine("Digite 'help' para listar os comandos disponíveis.", 'term-warn');
+        }
+        setTimeout(() => termInputEl.focus(), 10);
+      } else {
+        terminalEl.classList.remove('open');
+        termInputEl.blur();
+      }
+    }
+
+    function executeTerminalCommand(rawInput) {
+      const cmd = rawInput.trim();
+      if (!cmd) return;
+
+      appendTermLine(`gralha@araucaria:~$ ${cmd}`, 'term-cmd');
+      const normalized = cmd.toLowerCase();
+
+      if (normalized === 'help') {
+        printHelp();
+        return;
+      }
+
+      if (normalized === 'clear') {
+        termOutputEl.innerHTML = '';
+        return;
+      }
+
+      if (normalized === 'status') {
+        appendTermLine(
+          `Araucárias: ${gameState.plantedCount}/${CONFIG.GOAL_TREES} | Bico: ${gameState.beak} | Pos: (${gameState.birdPos.x.toFixed(1)}, ${gameState.birdPos.y.toFixed(1)}, ${gameState.birdPos.z.toFixed(1)})`,
+          'term-info'
+        );
+        return;
+      }
+
+      if (normalized === 'reflorestar /all') {
+        gameState.started = true;
+        document.body.classList.add('game-active');
+        overlayScreen.classList.add('hidden');
+        document.getElementById('lore-box').style.display = 'none';
+        document.getElementById('controls-box').style.display = '';
+
+        for (const plot of plots) {
+          if (plot.state !== PLOT_STATE.MATURE) {
+            plot.state = PLOT_STATE.MATURE;
+            plot.growthProgress = 1;
+            plot.seedMound.visible = false;
+            plot.treeMesh.visible = true;
+            plot.treeMesh.scale.setScalar(1.05);
+            spawnParticles(new THREE.Vector3(plot.x, plot.y + 4, plot.z), 'magic', 24);
+            revitalizeAround(plot.x, plot.z);
+          }
+        }
+
+        gameState.plantedCount = plots.length;
+        updateHUD();
+        appendTermLine('Reflorestando todos os canteiros... Mata Atlântica revitalizada!', 'term-success');
+
+        setTerminalOpen(false);
+        if (!gameState.completed) {
+          gameState.completed = true;
+          setTimeout(showVictoryScreen, 650);
+        }
+        return;
+      }
+
+      appendTermLine(`bash: ${cmd}: comando não encontrado. Digite 'help'.`, 'term-error');
+    }
+
+    termInputEl.addEventListener('keydown', (e) => {
+      if (isApostropheKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        setTerminalOpen(false);
+        return;
+      }
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        setTerminalOpen(false);
+        return;
+      }
+      if (e.code === 'Enter') {
+        e.preventDefault();
+        const value = termInputEl.value;
+        termInputEl.value = '';
+        executeTerminalCommand(value);
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (isApostropheKey(e)) {
+        e.preventDefault();
+        setTerminalOpen(!isTerminalOpen);
+        return;
+      }
+
+      if (isTerminalOpen) return;
+
+      keys[e.code] = true;
+      if (e.code === 'Space' && gameState.started) {
+        e.preventDefault();
+        triggerWingFlap();
+      }
+      if (e.code === 'KeyE' && gameState.started) {
+        triggerContextAction();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    // Mouse no Desktop
+    renderer.domElement.addEventListener('mousedown', (e) => {
+      if (!gameState.started || isTerminalOpen) return;
+      if (e.button === 0) {
+        if (!isPointerLocked && renderer.domElement.requestPointerLock) {
+          renderer.domElement.requestPointerLock();
+        }
+        isMouseDragging = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        triggerContextAction();
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      isMouseDragging = false;
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      isPointerLocked = document.pointerLockElement === renderer.domElement;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!gameState.started || isTerminalOpen) return;
+      if (isPointerLocked) {
+        gameState.camYaw -= e.movementX * 0.0028;
+        gameState.camPitch = THREE.MathUtils.clamp(
+          gameState.camPitch + e.movementY * 0.0024,
+          0.08,
+          1.15
+        );
+      } else if (isMouseDragging) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        gameState.camYaw -= dx * 0.005;
+        gameState.camPitch = THREE.MathUtils.clamp(gameState.camPitch + dy * 0.004, 0.08, 1.15);
+      }
+    });
+
+    // Câmera por toque no Mobile (arrastando fora dos botões)
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (!gameState.started || isTerminalOpen || e.pointerType !== 'touch') return;
+      if (activeTouchId === null) {
+        activeTouchId = e.pointerId;
+        isTouchDragging = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!gameState.started || isTerminalOpen || e.pointerType !== 'touch') return;
+      if (isTouchDragging && e.pointerId === activeTouchId) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        gameState.camYaw -= dx * 0.006;
+        gameState.camPitch = THREE.MathUtils.clamp(gameState.camPitch + dy * 0.005, 0.08, 1.15);
+      }
+    });
+
+    function endTouchCamera(e) {
+      if (e.pointerType === 'touch' && e.pointerId === activeTouchId) {
+        isTouchDragging = false;
+        activeTouchId = null;
+      }
+    }
+
+    window.addEventListener('pointerup', endTouchCamera);
+    window.addEventListener('pointercancel', endTouchCamera);
+
+    // Botões Virtuais Mobile
+    document.querySelectorAll('.touch-btn[data-key]').forEach((btn) => {
+      const code = btn.dataset.key;
+      const press = (e) => {
+        e.preventDefault();
+        if (!gameState.started || isTerminalOpen) return;
+        keys[code] = true;
+        btn.classList.add('active');
+      };
+      const release = (e) => {
+        e.preventDefault();
+        keys[code] = false;
+        btn.classList.remove('active');
+      };
+      btn.addEventListener('pointerdown', press);
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('pointerleave', release);
+    });
+
+    const mobileFlapBtn = document.getElementById('btn-mobile-flap');
+    mobileFlapBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!gameState.started || isTerminalOpen) return;
+      keys['Space'] = true;
+      mobileFlapBtn.classList.add('active');
+      triggerWingFlap();
+    });
+    const releaseMobileFlap = (e) => {
+      e.preventDefault();
+      keys['Space'] = false;
+      mobileFlapBtn.classList.remove('active');
+    };
+    mobileFlapBtn.addEventListener('pointerup', releaseMobileFlap);
+    mobileFlapBtn.addEventListener('pointercancel', releaseMobileFlap);
+    mobileFlapBtn.addEventListener('pointerleave', releaseMobileFlap);
+
+    const mobileInteractBtn = document.getElementById('btn-mobile-interact');
+    mobileInteractBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!gameState.started || isTerminalOpen) return;
+      mobileInteractBtn.classList.add('active');
+      triggerContextAction();
+    });
+    const releaseMobileInteract = () => mobileInteractBtn.classList.remove('active');
+    mobileInteractBtn.addEventListener('pointerup', releaseMobileInteract);
+    mobileInteractBtn.addEventListener('pointercancel', releaseMobileInteract);
+
+    const overlayScreen = document.getElementById('overlay-screen');
+    const startBtn = document.getElementById('start-btn');
+
+    startBtn.addEventListener('click', () => {
+      if (gameState.completed) {
+        window.location.reload();
+        return;
+      }
+      document.getElementById('lore-box').style.display = 'none';
+      document.getElementById('controls-box').style.display = '';
+      gameState.started = true;
+      document.body.classList.add('game-active');
+      overlayScreen.classList.add('hidden');
+
+      const isTouchDevice = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+      if (!isTouchDevice && !isTerminalOpen && renderer.domElement.requestPointerLock) {
+        renderer.domElement.requestPointerLock();
+      }
+    });
+
+    // =========================================================================
+    // 11. LÓGICA DE VOO E INTERAÇÃO CONTEXTUAL
+    // =========================================================================
+    function triggerWingFlap() {
+      if (gameState.flapCooldown > 0) return;
+      gameState.birdVel.y = Math.max(gameState.birdVel.y + 4.5, CONFIG.FLAP_IMPULSE);
+      gameState.isGrounded = false;
+      gameState.flapCooldown = 0.18;
+      gameState.wingPhase = 0.2;
+    }
+
+    const scoreTextEl = document.getElementById('score-text');
+    const beakPillEl = document.getElementById('hud-beak');
+    const beakTextEl = document.getElementById('beak-text');
+    const actionPromptEl = document.getElementById('action-prompt');
+
+    function updateHUD() {
+      scoreTextEl.textContent = `Araucárias: ${gameState.plantedCount} / ${CONFIG.GOAL_TREES}`;
+
+      beakPillEl.classList.remove('has-pinhao', 'has-water');
+      bird.heldPinhao.visible = false;
+      bird.heldWater.visible = false;
+
+      if (gameState.beak === BEAK_STATE.EMPTY) {
+        beakTextEl.textContent = 'Bico: Vazio';
+      } else if (gameState.beak === BEAK_STATE.PINHAO) {
+        beakTextEl.textContent = 'Bico: 🌰 Pinhão';
+        beakPillEl.classList.add('has-pinhao');
+        bird.heldPinhao.visible = true;
+      } else if (gameState.beak === BEAK_STATE.WATER) {
+        beakTextEl.textContent = 'Bico: 💧 Água';
+        beakPillEl.classList.add('has-water');
+        bird.heldWater.visible = true;
+      }
+    }
+
+    function getAvailableInteraction() {
+      const bx = gameState.birdPos.x;
+      const bz = gameState.birdPos.z;
+      const groundY = getTerrainHeight(bx, bz);
+      const heightAboveGround = gameState.birdPos.y - groundY;
+
+      if (heightAboveGround > 3.5) return null;
+
+      if (gameState.beak === BEAK_STATE.EMPTY) {
+        for (const p of pinhoes) {
+          if (p.collected) continue;
+          const d = Math.hypot(bx - p.mesh.position.x, bz - p.mesh.position.z);
+          if (d < CONFIG.INTERACT_DIST) {
+            return {
+              type: 'PICK_PINHAO',
+              target: p,
+              label: 'Pressione <span class="key-badge">E</span> ou toque em <strong>Agir</strong> para pegar o pinhão'
+            };
+          }
+        }
+      }
+
+      for (const plot of plots) {
+        const d = Math.hypot(bx - plot.x, bz - plot.z);
+        if (d < CONFIG.INTERACT_DIST + 0.6) {
+          if (plot.state === PLOT_STATE.EMPTY && gameState.beak === BEAK_STATE.PINHAO) {
+            return {
+              type: 'PLANT_PINHAO',
+              target: plot,
+              label: 'Pressione <span class="key-badge">E</span> ou toque em <strong>Agir</strong> para plantar aqui'
+            };
+          }
+          if (plot.state === PLOT_STATE.PLANTED && gameState.beak === BEAK_STATE.WATER) {
+            return {
+              type: 'WATER_SEED',
+              target: plot,
+              label: 'Pressione <span class="key-badge">E</span> ou toque em <strong>Agir</strong> para regar'
+            };
+          }
+        }
+      }
+
+      const distLake = Math.hypot(bx, bz);
+      const hasPlantedWaiting = plots.some((p) => p.state === PLOT_STATE.PLANTED);
+      if (
+        distLake <= CONFIG.WATER_INTERACT_RADIUS &&
+        gameState.beak !== BEAK_STATE.WATER &&
+        hasPlantedWaiting
+      ) {
+        return {
+          type: 'COLLECT_WATER',
+          target: null,
+          label: 'Pressione <span class="key-badge">E</span> ou toque em <strong>Agir</strong> para coletar água'
+        };
+      }
+
+      return null;
+    }
+
+    function triggerContextAction() {
+      const action = getAvailableInteraction();
+      if (!action) return;
+
+      if (action.type === 'PICK_PINHAO') {
+        action.target.collected = true;
+        action.target.mesh.visible = false;
+        action.target.ring.visible = false;
+        gameState.beak = BEAK_STATE.PINHAO;
+        spawnParticles(action.target.mesh.position, 'magic', 10);
+        updateHUD();
+      } else if (action.type === 'PLANT_PINHAO') {
+        const plot = action.target;
+        plot.state = PLOT_STATE.PLANTED;
+        plot.seedMound.visible = true;
+        gameState.beak = BEAK_STATE.EMPTY;
+        spawnParticles(new THREE.Vector3(plot.x, plot.y + 0.3, plot.z), 'dirt', 18);
+        updateHUD();
+      } else if (action.type === 'COLLECT_WATER') {
+        gameState.beak = BEAK_STATE.WATER;
+        spawnParticles(
+          new THREE.Vector3(gameState.birdPos.x, CONFIG.WATER_LEVEL + 0.2, gameState.birdPos.z),
+          'water',
+          14
+        );
+        updateHUD();
+      } else if (action.type === 'WATER_SEED') {
+        const plot = action.target;
+        plot.state = PLOT_STATE.GROWING;
+        plot.seedMound.visible = false;
+        plot.treeMesh.visible = true;
+        gameState.beak = BEAK_STATE.EMPTY;
+        spawnParticles(new THREE.Vector3(plot.x, plot.y + 1.2, plot.z), 'water', 20);
+        updateHUD();
+      }
+    }
+
+    // =========================================================================
+    // 12. LOOP DE ATUALIZAÇÃO (FÍSICA, ANIMAÇÃO, CRESCIMENTO E CÂMERA)
+    // =========================================================================
+    function updateBirdPhysics(dt) {
+      if (gameState.flapCooldown > 0) gameState.flapCooldown -= dt;
+
+      const forwardInput = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+      const turnInput = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+      const isBoosting = keys['ShiftLeft'] || keys['ShiftRight'];
+      const isHoldingFlap = keys['Space'];
+
+      if (isHoldingFlap && gameState.flapCooldown <= 0 && gameState.birdPos.y < CONFIG.MAX_ALTITUDE) {
+        triggerWingFlap();
+      }
+
+      const turnSpeed = gameState.isGrounded ? 2.8 : 2.2;
+      gameState.birdYaw += turnInput * turnSpeed * dt;
+
+      if (Math.abs(forwardInput) > 0 && !isPointerLocked && !isMouseDragging && !isTouchDragging) {
+        const yawDiff = Math.atan2(
+          Math.sin(gameState.birdYaw - gameState.camYaw),
+          Math.cos(gameState.birdYaw - gameState.camYaw)
+        );
+        gameState.camYaw += yawDiff * dt * 1.6;
+      }
+
+      const moveDir = new THREE.Vector3(
+        Math.sin(gameState.birdYaw),
+        0,
+        Math.cos(gameState.birdYaw)
+      );
+
+      let targetSpeed = 0;
+      if (gameState.isGrounded) {
+        targetSpeed = forwardInput * (isBoosting ? CONFIG.WALK_SPEED * 1.55 : CONFIG.WALK_SPEED);
+      } else {
+        const airBase = forwardInput !== 0 ? forwardInput : 0.45;
+        targetSpeed = airBase * (isBoosting ? CONFIG.DIVE_SPEED : CONFIG.FLY_SPEED);
+      }
+
+      gameState.birdVel.x = THREE.MathUtils.lerp(gameState.birdVel.x, moveDir.x * targetSpeed, dt * 5);
+      gameState.birdVel.z = THREE.MathUtils.lerp(gameState.birdVel.z, moveDir.z * targetSpeed, dt * 5);
+
+      if (!gameState.isGrounded) {
+        if (isBoosting) {
+          gameState.birdVel.y -= CONFIG.GRAVITY * 1.65 * dt;
+        } else if (gameState.birdVel.y < 0) {
+          gameState.birdVel.y = Math.max(gameState.birdVel.y - CONFIG.GLIDE_GRAVITY * dt, -3.4);
+        } else {
+          gameState.birdVel.y -= CONFIG.GRAVITY * dt;
+        }
+      }
+
+      gameState.birdPos.addScaledVector(gameState.birdVel, dt);
+
+      const distFromOrigin = Math.hypot(gameState.birdPos.x, gameState.birdPos.z);
+      if (distFromOrigin > CONFIG.WORLD_RADIUS - 8) {
+        const angle = Math.atan2(gameState.birdPos.z, gameState.birdPos.x);
+        gameState.birdPos.x = Math.cos(angle) * (CONFIG.WORLD_RADIUS - 8);
+        gameState.birdPos.z = Math.sin(angle) * (CONFIG.WORLD_RADIUS - 8);
+      }
+
+      const terrainY = getTerrainHeight(gameState.birdPos.x, gameState.birdPos.z);
+      const surfaceY = Math.max(terrainY, CONFIG.WATER_LEVEL) + 0.55;
+
+      if (gameState.birdPos.y <= surfaceY) {
+        gameState.birdPos.y = surfaceY;
+        gameState.birdVel.y = 0;
+        gameState.isGrounded = true;
+      } else {
+        gameState.isGrounded = false;
+      }
+
+      const targetRoll = -turnInput * (gameState.isGrounded ? 0.08 : 0.52);
+      gameState.birdRoll = THREE.MathUtils.lerp(gameState.birdRoll, targetRoll, dt * 7);
+
+      const targetPitch = gameState.isGrounded
+        ? 0
+        : THREE.MathUtils.clamp(-gameState.birdVel.y * 0.045, -0.45, 0.45);
+
+      bird.root.position.copy(gameState.birdPos);
+      bird.root.rotation.y = gameState.birdYaw;
+      bird.bodyTiltGroup.rotation.z = gameState.birdRoll;
+      bird.bodyTiltGroup.rotation.x = THREE.MathUtils.lerp(
+        bird.bodyTiltGroup.rotation.x,
+        targetPitch,
+        dt * 6
+      );
+
+      if (gameState.isGrounded) {
+        bird.leftWing.rotation.z = THREE.MathUtils.lerp(bird.leftWing.rotation.z, -1.15, dt * 10);
+        bird.rightWing.rotation.z = THREE.MathUtils.lerp(bird.rightWing.rotation.z, 1.15, dt * 10);
+        const walkSpeed = Math.hypot(gameState.birdVel.x, gameState.birdVel.z);
+        if (walkSpeed > 0.5) {
+          gameState.wingPhase += dt * 14;
+          bird.bodyTiltGroup.position.y = Math.abs(Math.sin(gameState.wingPhase)) * 0.08;
+        } else {
+          bird.bodyTiltGroup.position.y = 0;
+        }
+      } else {
+        bird.bodyTiltGroup.position.y = 0;
+        if (gameState.birdVel.y > 0.5 || isHoldingFlap) {
+          gameState.wingPhase += dt * 18;
+          const flapAngle = Math.sin(gameState.wingPhase) * 0.65;
+          bird.leftWing.rotation.z = flapAngle;
+          bird.rightWing.rotation.z = -flapAngle;
+        } else {
+          const glideWave = Math.sin(performance.now() * 0.004) * 0.06;
+          bird.leftWing.rotation.z = THREE.MathUtils.lerp(bird.leftWing.rotation.z, 0.12 + glideWave, dt * 8);
+          bird.rightWing.rotation.z = THREE.MathUtils.lerp(bird.rightWing.rotation.z, -0.12 - glideWave, dt * 8);
+        }
+      }
+    }
+
+    function updateWorldEntities(dt, elapsedTime) {
+      for (const p of pinhoes) {
+        if (p.collected) continue;
+        p.mesh.position.y = p.baseY + Math.sin(elapsedTime * 3 + p.phase) * 0.12;
+        p.mesh.rotation.y += dt * 1.4;
+      }
+
+      for (const plot of plots) {
+        plot.indicatorRing.visible =
+          plot.state === PLOT_STATE.EMPTY && gameState.beak === BEAK_STATE.PINHAO;
+        if (plot.indicatorRing.visible) {
+          const pulse = 1 + Math.sin(elapsedTime * 5) * 0.08;
+          plot.indicatorRing.scale.set(pulse, pulse, 1);
+        }
+
+        if (plot.state === PLOT_STATE.GROWING) {
+          plot.growthProgress = Math.min(1, plot.growthProgress + dt * 0.35);
+
+          const t = plot.growthProgress;
+          const easeOutBack = 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
+          const scale = Math.max(0.08, easeOutBack * 1.05);
+          plot.treeMesh.scale.setScalar(scale);
+
+          if (plot.growthProgress >= 1) {
+            plot.state = PLOT_STATE.MATURE;
+            gameState.plantedCount++;
+            updateHUD();
+
+            spawnParticles(new THREE.Vector3(plot.x, plot.y + 4, plot.z), 'magic', 28);
+            revitalizeAround(plot.x, plot.z);
+
+            const bonusAngle = Math.random() * Math.PI * 2;
+            const bonusDist = 20 + Math.random() * 16;
+            spawnPinhao(Math.cos(bonusAngle) * bonusDist, Math.sin(bonusAngle) * bonusDist);
+
+            if (gameState.plantedCount >= CONFIG.GOAL_TREES && !gameState.completed) {
+              gameState.completed = true;
+              setTimeout(showVictoryScreen, 1600);
+            }
+          }
+        }
+      }
+
+      const interaction = gameState.started && !isTerminalOpen ? getAvailableInteraction() : null;
+      if (interaction) {
+        actionPromptEl.innerHTML = interaction.label;
+        actionPromptEl.classList.add('visible');
+      } else {
+        actionPromptEl.classList.remove('visible');
+      }
+    }
+
+    function updateCamera(dt) {
+      const camDistance = gameState.isGrounded ? 7.2 : 9.2;
+      const offsetX = -Math.sin(gameState.camYaw) * Math.cos(gameState.camPitch) * camDistance;
+      const offsetZ = -Math.cos(gameState.camYaw) * Math.cos(gameState.camPitch) * camDistance;
+      const offsetY = Math.sin(gameState.camPitch) * camDistance + 1.6;
+
+      const desiredPos = new THREE.Vector3(
+        gameState.birdPos.x + offsetX,
+        gameState.birdPos.y + offsetY,
+        gameState.birdPos.z + offsetZ
+      );
+
+      const minCamGround = Math.max(getTerrainHeight(desiredPos.x, desiredPos.z), CONFIG.WATER_LEVEL) + 1.1;
+      if (desiredPos.y < minCamGround) {
+        desiredPos.y = minCamGround;
+      }
+
+      gameState.camCurrentPos.lerp(desiredPos, 1 - Math.exp(-dt * 8.5));
+      camera.position.copy(gameState.camCurrentPos);
+
+      const desiredLookAt = new THREE.Vector3(
+        gameState.birdPos.x + Math.sin(gameState.birdYaw) * 2.2,
+        gameState.birdPos.y + 0.9,
+        gameState.birdPos.z + Math.cos(gameState.birdYaw) * 2.2
+      );
+      gameState.camLookAt.lerp(desiredLookAt, 1 - Math.exp(-dt * 10));
+      camera.lookAt(gameState.camLookAt);
+    }
+
+    function showVictoryScreen() {
+      document.body.classList.remove('game-active');
+      if (document.pointerLockElement) {
+        document.exitPointerLock();
+      }
+      document.getElementById('panel-title').textContent = '🌲 Floresta Revitalizada!';
+      document.getElementById('panel-desc').innerHTML =
+        'Graças à <strong>Gralha-Azul</strong> (<em>Cyanocorax caeruleus</em>), cinco majestosas Araucárias voltaram a erguer suas copas na Mata Atlântica.';
+
+      const loreBox = document.getElementById('lore-box');
+      loreBox.style.display = 'block';
+      loreBox.innerHTML = `
+        <p><strong>Identidade e Lei Estadual:</strong> A gralha-azul (<em>Cyanocorax caeruleus</em>) foi oficializada como ave-símbolo do estado do Paraná pela <strong>Lei Estadual nº 7.957/1984</strong>, consolidando sua presença na cultura e na identidade ambiental sul-brasileira.</p>
+        <p><strong>Habitat e distribuição:</strong> Ocorre na Mata Atlântica e nas Florestas com Araucárias, com registros no Sul do Brasil (Paraná, Santa Catarina e Rio Grande do Sul) e no litoral paulista, habitando áreas florestadas e bordas de mata associadas aos pinheirais.</p>
+        <p><strong>Comportamento social e vocalização:</strong> Costuma viver em bandos estruturados por clãs (geralmente de 4 a 15 indivíduos) e apresenta repertório vocal amplo, com cerca de 14 chamados e vocalizações distintas para comunicação grupal e alerta.</p>
+        <p><strong>Dispersão de sementes e lenda:</strong> É uma ave onívora que consome frutos, insetos e pinhões. O hábito de esconder ou transportar sementes no solo — muitas vezes esquecidas ou não recuperadas — favorece a germinação de novas plantas, origem da tradição popular que a consagrou como a "guardiã" e "semeadora" das araucárias.</p>
+        <p><strong>Reprodução e conservação:</strong> O ciclo reprodutivo ocorre entre março e outubro, com cooperação do bando na construção do ninho no alto das árvores e postura média de cerca de 4 ovos azulados com manchas claras. Programas de fauna, zoológicos e órgãos ambientais estaduais, como o Instituto Água e Terra (IAT) e a SEDEST, atuam no resgate, manejo e reprodução assistida da espécie.</p>
+        <div class="lore-links">
+          <strong>Links de referência e órgãos oficiais:</strong>
+          <ul>
+            <li>
+              <a href="https://www.sedest.pr.gov.br/Noticia/Gralha-azul-resgatada-pelo-IAT-vai-integrar-programa-de-reproducao-do-Zoo-de-Curitiba" target="_blank" rel="noopener noreferrer">
+                Secretaria do Desenvolvimento Sustentável do Paraná (SEDEST-PR) — Programa de reprodução e manejo com o IAT
+              </a>
+            </li>
+            <li>
+              <a href="https://www.curitiba.pr.gov.br/noticias/gralha-azul-tonia-e-a-nova-moradora-do-passeio-publico-de-curitiba/83966" target="_blank" rel="noopener noreferrer">
+                Prefeitura de Curitiba — Conservação da gralha-azul e relação com a dispersão de sementes
+              </a>
+            </li>
+            <li>
+              <a href="https://biodiversidade.unespar.edu.br/colecoes/zoologica/aves/gralha-azul-cyanocorax-caeruleus" target="_blank" rel="noopener noreferrer">
+                UNESPAR — Coleção Zoológica: ficha e dados da gralha-azul (<em>Cyanocorax caeruleus</em>)
+              </a>
+            </li>
+          </ul>
+        </div>
+      `;
+
+      document.getElementById('controls-box').style.display = 'none';
+      startBtn.textContent = 'Reflorestar Novamente';
+      overlayScreen.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 13. LOOP PRINCIPAL E RESIZE
+    // =========================================================================
+    window.addEventListener('resize', updateCameraProjection);
+    window.addEventListener('orientationchange', updateCameraProjection);
+
+    const clock = new THREE.Clock();
+    updateHUD();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsedTime = clock.elapsedTime;
+
+      if (gameState.started && !isTerminalOpen) {
+        updateBirdPhysics(dt);
+      } else if (!gameState.started && !isTerminalOpen) {
+        gameState.camYaw += dt * 0.18;
+      }
+
+      updateWorldEntities(dt, elapsedTime);
+      updateParticles(dt);
+      updateCamera(dt);
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
